@@ -1,0 +1,26 @@
+== 1. Backfill 30 days with 4 workers
+     03-07: extract fails twice (transient)   03-19: load fails once   03-12: no source data   03-23: corrupt prices
+  first run                          executed=30  success=29  failed=1  skipped(already done)= 0  task retries=3
+  FAILED 2026-03-23: DataQualityError: 2026-03-23: event with qty=1, unit_price=-19.99 (store 3)
+  partitions that needed retries: ['2026-03-07', '2026-03-19']
+  empty day 03-12 recorded as: status=success rows=0
+  warehouse: rows=224  revenue=1,540,308.24  units=33602
+
+== 2. Run the same command again: only the failed partition is attempted
+  second run                         executed= 1  success= 0  failed=1  skipped(already done)=29  task retries=0
+
+== 3. Fix the bad source rows, run again
+  third run                          executed= 1  success= 1  failed=0  skipped(already done)=29  task retries=0
+  warehouse: rows=232  revenue=1,593,236.08  units=34827  (03-23 now included)
+
+== 4. Idempotency: force-rerun the whole range, results must not change
+  forced rerun of 30 partitions      executed=30  success=30  failed=0  skipped(already done)= 0  task retries=0
+  warehouse fingerprint identical: True
+
+== 5. Late data: 10 more events arrive for 03-05, rerun just that day
+  03-05 revenue 57,210.87 -> 57,410.87  (+200.00 = 10 events x 2 x 10.0), other days untouched: True
+
+== 6. A worker died mid-partition (stale lease) vs a worker that is still running
+  worker A claims 03-01 at t=0              -> claimed
+  worker B tries 03-01 at t=300 (lease 900) -> busy (A is presumably alive)
+  worker B tries 03-01 at t=901             -> claimed (A is presumed dead; B takes over)

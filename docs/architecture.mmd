@@ -1,0 +1,9 @@
+flowchart LR
+  REQ["backfill(start, end)"] --> PART["one partition per day"]
+  PART --> LEDGER{"Ledger<br/>already succeeded?"}
+  LEDGER -->|"yes, skip"| DONE["done"]
+  LEDGER -->|"no / failed"| JOB["run_partition()<br/>extract, validate, replace partition"]
+  JOB -->|"delete + insert for that day, one transaction"| TGT[("Target table")]
+  JOB -->|"success / failure recorded"| LEDGER
+  JOB -->|"transient error: retry"| JOB
+  DAG["dag.py<br/>tasks in topological order"] --> JOB
